@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Car Damage Detection</title>
+
+<style>
+*{box-sizing:border-box}
+body{
+    margin:0;
+    font-family:Arial,Helvetica,sans-serif;
+    background:linear-gradient(135deg,#0f2027,#203a43,#2c5364);
+    color:#fff
+}
+.container{max-width:1200px;margin:auto;padding:20px}
+h1{text-align:center;margin-bottom:10px}
+.subtitle{text-align:center;opacity:.85;margin-bottom:25px}
+
+.card{
+    background:#fff;color:#222;border-radius:14px;padding:20px;
+    box-shadow:0 10px 30px rgba(0,0,0,.25);margin-bottom:20px
+}
+
+.upload-area{
+    border:2px dashed #888;border-radius:12px;
+    padding:30px;text-align:center;transition:.3s
+}
+.upload-area:hover{border-color:#2c5364;background:#f7f9fb}
+
+input[type=file]{margin-top:10px;width:100%}
+
+button{
+    background:#2c5364;color:#fff;border:none;
+    padding:12px 22px;border-radius:8px;margin-top:15px;
+    width:100%;max-width:260px;cursor:pointer;font-size:14px
+}
+button:hover{opacity:.9}
+button:disabled{opacity:.5;cursor:not-allowed}
+
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:20px}
+
+.preview-box img{
+    width:100%;border-radius:10px;border:1px solid #ddd
+}
+
+.label{font-weight:bold;margin-bottom:10px;display:block}
+
+.results-list{
+    background:#f4f6f8;padding:12px;border-radius:10px;
+    max-height:260px;overflow-y:auto;font-size:14px
+}
+.result-item{padding:6px;border-bottom:1px solid #ddd}
+.result-item:last-child{border-bottom:none}
+
+.advice{
+    background:#eef6ff;padding:15px;border-radius:10px;
+    white-space:pre-line;font-size:14px;line-height:1.6;
+    max-height:420px;overflow-y:auto
+}
+
+.loader{display:none;text-align:center;margin-top:10px}
+
+.footer{text-align:center;margin-top:30px;opacity:.6;font-size:13px}
+
+@media(max-width:992px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+
+<body>
+<div class="container">
+<h1>🚗 AI Car Damage Detection</h1>
+<div class="subtitle">Upload a vehicle image to detect damage using AI</div>
+
+<div class="card upload-area">
+📤 Upload Car Image
+<input type="file" id="fileInput" accept="image/*">
+<button id="detectBtn" disabled>Detect Damage</button>
+<div class="loader" id="loader">⏳ Processing image...</div>
+</div>
+
+<div class="grid">
+<div class="card preview-box">
+<span class="label">🖼 Original Image</span>
+<img id="previewImage" alt="Preview will appear here">
+</div>
+<div class="card preview-box">
+<span class="label">🎯 Detection Result</span>
+<img id="resultImage" alt="Result will appear here">
+</div>
+</div>
+
+<div class="grid">
+<div class="card">
+<span class="label">📋 Detected Damages</span>
+<div id="resultsList" class="results-list">No detections yet.</div>
+</div>
+<div class="card">
+<span class="label">🔧 Mechanic Advice</span>
+<div id="adviceBox" class="advice">Upload image to get repair guidance.</div>
+</div>
+</div>
+
+<div class="footer">AI Damage Inspection System</div>
+</div>
+
+<script>
+const fileInput = document.getElementById('fileInput');
+const detectBtn = document.getElementById('detectBtn');
+const previewImage = document.getElementById('previewImage');
+const resultImage = document.getElementById('resultImage');
+const resultsList = document.getElementById('resultsList');
+const adviceBox = document.getElementById('adviceBox');
+const loader = document.getElementById('loader');
+
+let selectedFile = null;
+
+// When user selects image
+fileInput.addEventListener('change', e => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    selectedFile = file;
+    detectBtn.disabled = false;
+
+    const reader = new FileReader();
+    reader.onload = ev => previewImage.src = ev.target.result;
+    reader.readAsDataURL(file);
+});
+
+// Detect button click
+detectBtn.addEventListener('click', async () => {
+    if (!selectedFile) return;
+
+    loader.style.display = 'block';
+    detectBtn.disabled = true;
+    resultsList.innerHTML = 'Processing...';
+    adviceBox.textContent = 'Generating advice...';
+
+    const fd = new FormData();
+    fd.append('file', selectedFile);
+
+    try {
+        const res = await fetch('/api/v1/detect', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.error || 'Request failed');
+
+        // Show result image
+        resultImage.src = 'data:image/jpeg;base64,' + data.image_data;
+
+        // Show detections
+        resultsList.innerHTML = '';
+        if (data.detections.length === 0) {
+            resultsList.innerHTML = 'No damage detected.';
+        } else {
+            data.detections.forEach(d => {
+                const div = document.createElement('div');
+                div.className = 'result-item';
+                div.textContent = `${d.class} — Confidence: ${d.confidence} — BBox: [${d.bbox.join(', ')}] px`;
+                resultsList.appendChild(div);
+            });
+        }
+
+        // Show advice
+        adviceBox.textContent = data.mechanic_advice;
+
+        // ✅ Ready for next upload
+        selectedFile = null;
+        fileInput.value = "";
+        detectBtn.disabled = true;
+
+        // Auto scroll to results
+        resultImage.scrollIntoView({ behavior: "smooth" });
+
+    } catch (err) {
+        resultsList.innerHTML = 'Error: ' + err.message;
+        adviceBox.textContent = 'Failed to generate advice.';
+        detectBtn.disabled = false;
+    }
+
+    loader.style.display = 'none';
+});
+</script>
+
+</body>
+</html>

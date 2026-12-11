@@ -1,0 +1,8 @@
+.venv/
+.env*
+.idea/
+%SystemDrive%/
+__pycache__/
+*.py[cod]
+runs/
+uploads/*

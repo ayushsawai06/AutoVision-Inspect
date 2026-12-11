@@ -1,0 +1,117 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vision-diagnostics
+  labels:
+    app: vision-diagnostics
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: vision-diagnostics
+  template:
+    metadata:
+      labels:
+        app: vision-diagnostics
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: inference
+          image: autovision-inspect:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 5000
+              protocol: TCP
+          env:
+            - name: MODEL_PATH
+              value: /app/best.pt
+            - name: MODEL_SHA256
+              value: "3924f1cba10d913933cebacd6002607045fbfbe5b7998cb9af702e45afb59e16"
+            - name: MODEL_DEVICE
+              value: cpu
+            - name: API_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: vision-diagnostics-auth
+                  key: username
+            - name: API_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: vision-diagnostics-auth
+                  key: password
+            - name: MAX_IMAGE_BYTES
+              value: "10485760"
+            - name: MAX_IMAGE_PIXELS
+              value: "20000000"
+            - name: YOLO_AUTOINSTALL
+              value: "false"
+            - name: YOLO_CONFIG_DIR
+              value: /tmp/Ultralytics
+            - name: HOME
+              value: /tmp
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+            limits:
+              cpu: "2"
+              memory: 3Gi
+          startupProbe:
+            httpGet:
+              path: /health/ready
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vision-diagnostics
+  labels:
+    app: vision-diagnostics
+spec:
+  type: ClusterIP
+  selector:
+    app: vision-diagnostics
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP
